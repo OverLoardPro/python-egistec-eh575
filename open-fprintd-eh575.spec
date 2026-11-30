@@ -59,8 +59,7 @@ install -d %{buildroot}%{_udevrulesdir}
 install -m 0644 70-egis-eh575.rules %{buildroot}%{_udevrulesdir}/
 
 # --- 6. Create State Directory ---
-# Note: Your python code uses /var/lib/open-fprintd/egis, not the /opt one in the old PKGBUILD
-install -d %{buildroot}%{_sharedstatedir}/open-fprintd/egis
+install -d -m 0700 %{buildroot}%{_sharedstatedir}/open-fprintd/egis
 
 %post
 %systemd_post open-fprintd.service egis-bridge.service
@@ -74,7 +73,7 @@ udevadm control --reload-rules && udevadm trigger || :
 %systemd_postun_with_restart open-fprintd.service egis-bridge.service
 
 %files
-%license
+%license LICENSE
 # Main Application Files
 /opt/egis-driver/
 
@@ -89,8 +88,11 @@ udevadm control --reload-rules && udevadm trigger || :
 
 # State Directory (Owned by package)
 %dir %{_sharedstatedir}/open-fprintd
-%dir %{_sharedstatedir}/open-fprintd/egis
+%dir %attr(0700,root,root) %{_sharedstatedir}/open-fprintd/egis
 
 %changelog
+* Mon Nov 30 2026 Jayabbhi <abbhinavjayaraman@gmail.com> - 0.2.7-3
+- Repository hygiene cleanup, add MIT LICENSE file, and enforce 0700 state dir permissions
+
 * Sat Jan 24 2026 Jayabbhi <abbhinavjayaraman@gmail.com> - 0.2.5-1
 - Updated for isolated /opt installation

@@ -1,6 +1,27 @@
+# Python bytecode & packaging artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Local sensor / enrollment data
 .egistec/*
+
+# Arch Linux / makepkg build artifacts
 src/
 pkg/
 python-egistec-eh575/
 *.pkg.tar.zst
 *.pkg.tar.xz
+
+# RPM / release build artifacts
+*.rpm
+*.tar.gz
+
+# Logs & temporary debug files
+*.log
+output.txt

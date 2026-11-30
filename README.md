@@ -1,0 +1,81 @@
+# python-egistec-eh575 (`open-fprintd-eh575`)
+
+Experimental Linux user-space driver, OpenCV SIFT/FLANN matcher, and `open-fprintd` D-Bus service/bridge for the **EgisTec EH575 (ET510)** USB fingerprint sensor (`1c7a:0575`).
+
+> **Note:** This driver is experimental and under active development. Do not rely on it as your sole authentication method until biometric matching, D-Bus access controls, and protocol calibration are hardened.
+
+## Repository Layout
+
+```text
+.
+├── open-fprintd-eh575/          # Core installable package
+│   ├── bin/
+│   │   ├── open-fprintd         # D-Bus manager daemon (net.reactivated.Fprint)
+│   │   └── egis-bridge          # Hardware bridge daemon (io.github.uunicorn.Fprint.Device.Egis)
+│   ├── egis_driver/
+│   │   ├── egis_driver.py       # PyUSB sensor driver for 1c7a:0575
+│   │   └── fingerprint_matcher.py # SIFT + FLANN + RANSAC template matcher
+│   ├── openfprintd/             # open-fprintd manager, device proxy, and Polkit helpers
+│   ├── 70-egis-eh575.rules      # udev rule for USB device 1c7a:0575
+│   ├── egis-bridge.service      # systemd unit for egis-bridge
+│   ├── open-fprintd.service     # systemd unit for open-fprintd
+│   ├── io.github.uunicorn.Fprint.Device.Egis.conf # D-Bus policy for bridge service
+│   ├── net.reactivated.fprint.policy # Polkit policy
+│   └── setup.py
+├── debug_sensor.py              # Standalone sensor frame capture debugger
+├── install-stable.sh            # Manual installer (installs into /opt/egis-driver)
+├── PKGBUILD / .SRCINFO          # Arch Linux packaging
+├── open-fprintd-eh575.spec      # Fedora / RPM packaging
+├── build-srpm.sh                # Helper script to package tarball and build SRPM
+├── ghidra_dumps/                # Ghidra decompilations of Windows Egis 0575 DLLs
+└── wireshark/                   # Windows USBPcap captures and packet exports
+```
+
+## Dependencies
+
+* Python 3
+* `python-dbus` / `python3-dbus`
+* `python-gobject` / `python3-gobject`
+* `python-numpy` / `python3-numpy`
+* `python-opencv` / `python3-opencv`
+* `python-pyusb` / `python3-pyusb`
+* `polkit` and `dbus`
+
+## Installation
+
+### Manual Install (`/opt/egis-driver`)
+
+Run from anywhere in the repository:
+
+```bash
+./install-stable.sh
+```
+
+This installs the executables and Python packages into `/opt/egis-driver`, creates the fingerprint template directory at `/var/lib/open-fprintd/egis` (`0700`), installs the udev/D-Bus/Polkit/systemd configuration files, and enables `open-fprintd.service` and `egis-bridge.service`.
+
+### Arch Linux
+
+```bash
+makepkg -si
+```
+
+### Fedora / RPM (SRPM)
+
+```bash
+./build-srpm.sh
+```
+
+## Debugging the Sensor
+
+Stop `egis-bridge` first so it releases the USB device, then run `debug_sensor.py` as root (or a user with USB access):
+
+```bash
+sudo systemctl stop egis-bridge
+sudo python3 debug_sensor.py
+```
+
+Captured frames are saved to `/tmp/egis_debug`.
+
+## License
+
+[MIT](LICENSE)
