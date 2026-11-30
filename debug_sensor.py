@@ -5,7 +5,12 @@ import time
 import os
 import sys
 
-# Import your existing driver
+# Allow running directly from the repository root
+REPO_PKG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "open-fprintd-eh575")
+if os.path.isdir(REPO_PKG_DIR) and REPO_PKG_DIR not in sys.path:
+    sys.path.insert(0, REPO_PKG_DIR)
+
+# Import driver
 from egis_driver import egis_driver
 
 SAVE_DIR = "/tmp/egis_debug"
@@ -18,7 +23,6 @@ def main():
     print("Initializing Driver...")
     try:
         driver = egis_driver.EgisDriver()
-        driver._initialize_sensor()
     except Exception as e:
         print(f"Failed to init sensor: {e}")
         print("Did you forget to stop the egis-bridge service?")
@@ -47,9 +51,10 @@ def main():
             if contrast > 5.0:
                 frame_count += 1
                 
-                # Convert raw bytes to Image
-                # 50x103 is the dimension we saw in your matcher code
-                img_arr = np.array(list(img_raw), dtype=np.uint8).reshape((50, 103))
+                # Convert raw bytes to image using driver dimensions
+                img_arr = np.frombuffer(img_raw, dtype=np.uint8).reshape(
+                    (egis_driver.IMG_HEIGHT, egis_driver.IMG_WIDTH)
+                )
                 
                 # Normalize it so it looks good (0-255)
                 img_norm = cv2.normalize(img_arr, None, 0, 255, cv2.NORM_MINMAX)

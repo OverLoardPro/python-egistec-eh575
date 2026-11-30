@@ -1,7 +1,7 @@
 # Maintainer: Jayabbhi <abbhinavjayaraman@gmail.com>
 pkgname=open-fprintd-eh575
-pkgver=0.2.5
-pkgrel=8
+pkgver=0.2.7
+pkgrel=1
 pkgdesc="Egis EH575 Fingerprint Driver and Open Fprintd Manager (Isolated /opt Install)"
 arch=('any')
 url="https://github.com/abbhinavjayaraman/python-egistec-eh575"
@@ -29,17 +29,16 @@ package() {
   chmod 755 "$_optdir/open-fprintd"
   chmod 755 "$_optdir/egis-bridge"
 
-  # --- 3. Create Storage Directory ---
-  install -d "$_optdir/enrolled_prints"
-  chmod 700 "$_optdir/enrolled_prints"
+  # --- 3. Create State Directory ---
+  install -d -m 700 "$pkgdir/var/lib/open-fprintd/egis"
 
-  # --- 4. Install Systemd Services (Now just copying your updated files) ---
+  # --- 4. Install Systemd Services ---
   install -d "$pkgdir/usr/lib/systemd/system"
   install -m 0644 open-fprintd.service "$pkgdir/usr/lib/systemd/system/"
   install -m 0644 egis-bridge.service "$pkgdir/usr/lib/systemd/system/"
 
   # --- 5. Install System Configurations ---
-  
+
   # Polkit Policy
   install -D -m 0644 net.reactivated.fprint.policy "$pkgdir/usr/share/polkit-1/actions/net.reactivated.fprint.policy"
 
@@ -48,4 +47,7 @@ package() {
 
   # Udev Rule
   install -D -m 0644 70-egis-eh575.rules "$pkgdir/usr/lib/udev/rules.d/70-egis-eh575.rules"
+
+  # License
+  install -D -m 0644 "${srcdir}/python-egistec-eh575/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
