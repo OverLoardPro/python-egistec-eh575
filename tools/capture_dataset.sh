@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Capture a private local dataset of PGM scans for offline SIGFM accuracy testing.
-# Usage: sudo ./tools/capture_dataset.sh <libfprint_build_dir> <finger_name> [count=30] [dataset_dir=dataset]
+# Usage: sudo bash tools/capture_dataset.sh <libfprint_build_dir> <finger_name> [count=30] [dataset_dir=dataset]
 #
 # NOTE: Never commit dataset/ to git! It is listed in .gitignore.
 
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
-    echo "Usage: sudo $0 <libfprint_build_dir> <finger_name> [count=30] [dataset_dir=dataset]" >&2
+    echo "Usage: sudo bash $0 <libfprint_build_dir> <finger_name> [count=30] [dataset_dir=dataset]" >&2
     exit 2
 fi
 
@@ -31,22 +31,28 @@ echo "Vary finger position slightly between presses (as in real daily use)."
 
 for i in $(seq -w 1 "$COUNT"); do
     target="${OUT_DIR}/${i}.pgm"
-    if [[ -f "$target" ]]; then
+    if [[ -s "$target" ]]; then
         echo "[${i}/${COUNT}] Skipping existing ${target}"
         continue
     fi
-    echo -n "[${i}/${COUNT}] Press ${FINGER} on sensor... "
-    rm -f finger.pgm
-    if "$IMG_CAPTURE" >/dev/null 2>&1 && [[ -f finger.pgm ]]; then
-        mv finger.pgm "$target"
-        chmod 600 "$target"
-        echo "saved ${target}"
-    else
-        echo "FAILED (retry)"
-        rm -f finger.pgm
-    fi
-    sleep 0.3
+    while true; do
+        echo -n "[${i}/${COUNT}] Press ${FINGER} on sensor... "
+        rm -f "$target"
+        # Upstream libfprint examples/img-capture always exits with EXIT_FAILURE
+        # even after writing the PGM, so check file creation instead of $?.
+        "$IMG_CAPTURE" "$target" >/dev/null 2>&1 || true
+        if [[ -s "$target" ]]; then
+            chmod 600 "$target"
+            echo "saved ${target}"
+            break
+        else
+            echo "FAILED (retrying — press again)"
+            rm -f "$target"
+            sleep 0.3
+        fi
+    done
+    sleep 0.2
 done
 
 echo "Done! Run offline evaluation once you have >= 2 fingers:"
-echo "  ${BUILD_DIR}/examples/sigfm-eval ${DATASET_DIR}"
+echo "  sudo ${BUILD_DIR}/examples/sigfm-eval ${DATASET_DIR}"
