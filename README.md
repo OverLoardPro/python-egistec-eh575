@@ -1,8 +1,35 @@
-# python-egistec-eh575 (`open-fprintd-eh575`)
+# python-egistec-eh575 (`libfprint-eh575` Hub & Legacy `open-fprintd-eh575`)
 
-> **Legacy — superseded by `libfprint-eh575`:** The Python/`open-fprintd` daemon stack in `open-fprintd-eh575/` is frozen at **v0.2.8** (security maintenance release) while active driver development moves to a native C `libfprint` driver (`egis0575`) used with stock `fprintd`. `egis_driver.py` remains in this repository as a protocol-prototyping reference alongside `docs/PROTOCOL.md` and sanitized captures.
+> **Migration Notice — `open-fprintd-eh575` is superseded by [`libfprint-eh575`](https://github.com/OverLoardPro/libfprint-eh575):** The legacy Python/`open-fprintd` daemon stack in `open-fprintd-eh575/` is frozen at **v0.2.8**. New and existing users should switch to the native C `libfprint-eh575` driver (`egis0575` + SIGFM matcher) with stock `fprintd` and **re-enroll** their fingers.
 
-Experimental Linux user-space driver, OpenCV SIFT/FLANN matcher, and `open-fprintd` D-Bus service/bridge for the **EgisTec EH575 (ET510)** USB fingerprint sensor (`1c7a:0575`).
+## Recommended Install: Native `libfprint-eh575` + Stock `fprintd`
+
+The native `libfprint` fork lives at [OverLoardPro/libfprint-eh575](https://github.com/OverLoardPro/libfprint-eh575) (branch `egis0575`) and works directly with stock `fprintd`, `pam_fprintd`, GNOME/KDE/Xfce lock screens, and `sudo`.
+
+### Arch Linux (from `packaging/libfprint-eh575/`)
+```bash
+# If migrating from legacy open-fprintd-eh575:
+sudo systemctl disable --now open-fprintd egis-bridge
+sudo pacman -R open-fprintd-eh575
+
+# Build and install libfprint-eh575 + stock fprintd:
+cd packaging/libfprint-eh575
+makepkg -si
+sudo pacman -S --needed fprintd
+
+# Re-enroll and verify:
+fprintd-enroll
+fprintd-verify
+```
+
+### Fedora (RPM / COPR)
+Build from `packaging/libfprint-eh575/libfprint-eh575.spec` (provides/conflicts `libfprint`), install alongside stock `fprintd`, and re-enroll with `fprintd-enroll`.
+
+---
+
+## Legacy `open-fprintd-eh575` (Frozen at v0.2.8)
+
+Experimental Linux user-space driver, OpenCV SIFT/FLANN matcher, and `open-fprintd` D-Bus service/bridge for the **EgisTec EH575 (ET510)** USB fingerprint sensor (`1c7a:0575`). `egis_driver.py` remains in this repository as a protocol-prototyping reference alongside `docs/PROTOCOL.md` and sanitized captures.
 
 > **Upgrading to 0.2.8:** Templates moved from `/var/lib/open-fprintd/egis/<user>_<finger>.npy` (pickled) to `/var/lib/open-fprintd/egis/<uid>/<finger>.npz` (pickle-free, per-UID isolated). Package upgrades and `install-stable.sh` run `/opt/egis-driver/egis-migrate-templates` automatically; if a legacy file fails conversion, re-enroll with `fprintd-enroll`.
 
@@ -30,10 +57,13 @@ Experimental Linux user-space driver, OpenCV SIFT/FLANN matcher, and `open-fprin
 ├── PKGBUILD / .SRCINFO          # Arch Linux packaging
 ├── open-fprintd-eh575.spec      # Fedora / RPM packaging
 ├── build-srpm.sh                # Helper script to package tarball and build SRPM
+├── packaging/
+│   └── libfprint-eh575/         # Arch AUR PKGBUILD/.SRCINFO and Fedora COPR .spec
 ├── docs/
 │   └── PROTOCOL.md              # Clean-room EH575 USB protocol specification
 ├── tools/
-│   └── sanitize_capture.py      # Strips fingerprint image payloads from USB captures
+│   ├── sanitize_capture.py      # Strips fingerprint image payloads from USB captures
+│   └── capture_dataset.sh       # Local private PGM dataset capture helper for sigfm-eval
 └── wireshark/
     ├── sanitized/               # Windows USBPcap captures with image payloads zeroed
     ├── whello_sheet.csv         # Packet summary export (no payloads)

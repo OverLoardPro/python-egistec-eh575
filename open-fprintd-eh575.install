@@ -1,7 +1,21 @@
+_migration_notice() {
+    cat << 'EOF'
+==> NOTICE: open-fprintd-eh575 is now legacy and superseded by libfprint-eh575
+==> (native libfprint driver + SIGFM matcher for stock fprintd).
+==> To migrate:
+      1. sudo systemctl disable --now open-fprintd egis-bridge
+      2. sudo pacman -R open-fprintd-eh575
+      3. Install libfprint-eh575 (https://github.com/OverLoardPro/libfprint-eh575) and stock fprintd
+      4. Re-enroll your fingerprints with: fprintd-enroll
+EOF
+}
+
 post_install() {
     /opt/egis-driver/egis-migrate-templates || true
+    _migration_notice
 }
 
 post_upgrade() {
     /opt/egis-driver/egis-migrate-templates || true
+    _migration_notice
 }

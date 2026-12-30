@@ -68,6 +68,8 @@ install -d -m 0700 %{buildroot}%{_sharedstatedir}/open-fprintd/egis
 /opt/egis-driver/egis-migrate-templates || :
 # Reload udev rules
 udevadm control --reload-rules && udevadm trigger || :
+echo "NOTICE: open-fprintd-eh575 is superseded by libfprint-eh575 + stock fprintd."
+echo "Switch to libfprint-eh575 (https://github.com/OverLoardPro/libfprint-eh575) and re-enroll with fprintd-enroll."
 
 %preun
 %systemd_preun open-fprintd.service egis-bridge.service

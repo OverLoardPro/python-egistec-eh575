@@ -1,0 +1,30 @@
+pkgbase = libfprint-eh575
+	pkgdesc = Library for fingerprint readers with native EgisTec EH575 (1c7a:0575) driver and SIGFM matcher
+	pkgver = 1.94.100
+	pkgrel = 1
+	url = https://github.com/OverLoardPro/libfprint-eh575
+	install = libfprint-eh575.install
+	arch = x86_64
+	license = LGPL-2.1-or-later
+	checkdepends = cairo
+	makedepends = git
+	makedepends = gobject-introspection
+	makedepends = meson
+	makedepends = python
+	makedepends = python-gobject
+	makedepends = systemd
+	depends = gcc-libs
+	depends = glib2
+	depends = glibc
+	depends = libgudev
+	depends = libgusb
+	depends = opencv
+	depends = openssl
+	depends = pixman
+	provides = libfprint=1.94.100
+	provides = libfprint-2.so=2-64
+	conflicts = libfprint
+	source = libfprint-eh575::git+https://github.com/OverLoardPro/libfprint-eh575.git#branch=egis0575
+	sha256sums = SKIP
+
+pkgname = libfprint-eh575
