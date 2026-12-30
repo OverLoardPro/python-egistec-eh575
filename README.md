@@ -1,8 +1,10 @@
 # python-egistec-eh575 (`open-fprintd-eh575`)
 
+> **Legacy — superseded by `libfprint-eh575`:** The Python/`open-fprintd` daemon stack in `open-fprintd-eh575/` is frozen at **v0.2.8** (security maintenance release) while active driver development moves to a native C `libfprint` driver (`egis0575`) used with stock `fprintd`. `egis_driver.py` remains in this repository as a protocol-prototyping reference alongside `docs/PROTOCOL.md` and sanitized captures.
+
 Experimental Linux user-space driver, OpenCV SIFT/FLANN matcher, and `open-fprintd` D-Bus service/bridge for the **EgisTec EH575 (ET510)** USB fingerprint sensor (`1c7a:0575`).
 
-> **Note:** This driver is experimental and under active development. Do not rely on it as your sole authentication method until biometric matching, D-Bus access controls, and protocol calibration are hardened.
+> **Upgrading to 0.2.8:** Templates moved from `/var/lib/open-fprintd/egis/<user>_<finger>.npy` (pickled) to `/var/lib/open-fprintd/egis/<uid>/<finger>.npz` (pickle-free, per-UID isolated). Package upgrades and `install-stable.sh` run `/opt/egis-driver/egis-migrate-templates` automatically; if a legacy file fails conversion, re-enroll with `fprintd-enroll`.
 
 ## Repository Layout
 
@@ -11,7 +13,8 @@ Experimental Linux user-space driver, OpenCV SIFT/FLANN matcher, and `open-fprin
 ├── open-fprintd-eh575/          # Core installable package
 │   ├── bin/
 │   │   ├── open-fprintd         # D-Bus manager daemon (net.reactivated.Fprint)
-│   │   └── egis-bridge          # Hardware bridge daemon (io.github.uunicorn.Fprint.Device.Egis)
+│   │   ├── egis-bridge          # Hardware bridge daemon (io.github.uunicorn.Fprint.Device.Egis)
+│   │   └── egis-migrate-templates # One-time root-only .npy -> .npz template migrator
 │   ├── egis_driver/
 │   │   ├── egis_driver.py       # PyUSB sensor driver for 1c7a:0575
 │   │   └── fingerprint_matcher.py # SIFT + FLANN + RANSAC template matcher
@@ -27,6 +30,8 @@ Experimental Linux user-space driver, OpenCV SIFT/FLANN matcher, and `open-fprin
 ├── PKGBUILD / .SRCINFO          # Arch Linux packaging
 ├── open-fprintd-eh575.spec      # Fedora / RPM packaging
 ├── build-srpm.sh                # Helper script to package tarball and build SRPM
+├── docs/
+│   └── PROTOCOL.md              # Clean-room EH575 USB protocol specification
 ├── tools/
 │   └── sanitize_capture.py      # Strips fingerprint image payloads from USB captures
 └── wireshark/

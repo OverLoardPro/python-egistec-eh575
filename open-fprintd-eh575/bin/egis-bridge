@@ -6,13 +6,8 @@ from gi.repository import GLib
 import time
 import threading
 
-# --- CHANGED IMPORTS ---
-# Import from the specific packages we created
 from egis_driver import egis_driver
 from egis_driver import fingerprint_matcher
-
-# FIX: Removed broken import 'from openfprintd import egis_config'
-# We define the constants locally to avoid conflicts with the main open-fprintd package.
 
 # --- Configuration ---
 DEVICE_IFACE = 'io.github.uunicorn.Fprint.Device'
@@ -20,39 +15,51 @@ MANAGER_IFACE = 'net.reactivated.Fprint.Manager'
 MANAGER_OBJ = '/net/reactivated/Fprint/Manager'
 MANAGER_BUS = 'net.reactivated.Fprint'
 
-# Must be absolute because we are a system service now
+# Must be absolute because we are a system service
 ENROLL_DIR = "/var/lib/open-fprintd/egis"
 
-# Config constants (formerly in egis_config.py)
 ENROLL_STAGES = 15
 MATCH_THRESHOLD = 15
+
+
+class PermissionDenied(dbus.DBusException):
+    _dbus_error_name = 'net.reactivated.Fprint.Error.PermissionDenied'
+
+
+class InvalidFingername(dbus.DBusException):
+    _dbus_error_name = 'net.reactivated.Fprint.Error.InvalidFingername'
+
 
 class EgisBridge(dbus.service.Object):
     def __init__(self, bus):
         self.bus = bus
         self.path = "/org/reactivated/Fprint/Device/Egis"
         dbus.service.Object.__init__(self, bus, self.path)
-        
+
         print("[BRIDGE] Initializing Driver...")
         self.driver = egis_driver.EgisDriver()
-        
+
         print(f"[BRIDGE] Initializing Matcher (Storage: {ENROLL_DIR})...")
         self.matcher = fingerprint_matcher.FingerprintMatcher(enroll_dir=ENROLL_DIR)
-        
+
         self.scanning = False
         self.scan_thread = None
-        self.enroll_scans = []  
-        
+        self.enroll_scans = []
+
         self._register_with_manager()
+
+    def _require_root(self, sender):
+        if not sender:
+            raise PermissionDenied("Missing D-Bus sender")
+        uid = self.bus.get_unix_user(sender)
+        if uid != 0:
+            raise PermissionDenied("Bridge methods may only be called by root")
 
     def _register_with_manager(self):
         try:
             manager_proxy = self.bus.get_object(MANAGER_BUS, MANAGER_OBJ)
             manager = dbus.Interface(manager_proxy, MANAGER_IFACE)
-            
-            # FIX: Explicitly cast string to dbus.ObjectPath
             manager.RegisterDevice(dbus.ObjectPath(self.path))
-            
             print("[BRIDGE] Successfully registered with open-fprintd!")
         except Exception as e:
             print(f"[BRIDGE] Failed to register: {e}")
@@ -62,7 +69,7 @@ class EgisBridge(dbus.service.Object):
         if self.scanning:
             print("[BRIDGE] Stopping active scan...")
             self.scanning = False
-        
+
         if self.scan_thread and self.scan_thread.is_alive():
             self.scan_thread.join(timeout=2.0)
             if self.scan_thread.is_alive():
@@ -78,22 +85,34 @@ class EgisBridge(dbus.service.Object):
 
     # --- DBus Methods ---
 
-    @dbus.service.method(DEVICE_IFACE, in_signature='ss', out_signature='')
-    def VerifyStart(self, username, finger_name):
+    @dbus.service.method(DEVICE_IFACE, in_signature='ss', out_signature='', sender_keyword='sender')
+    def VerifyStart(self, username, finger_name, sender=None):
+        self._require_root(sender)
         print(f"[BRIDGE] Verify Requested for user: {username}")
-        try: self.driver._initialize_sensor()
-        except: pass
-        target_finger = finger_name if finger_name else "right-index-finger"
-        self._start_scan(self._scan_loop, ("verify", username, target_finger))
+        self._stop_scan()
+        try:
+            self.driver._initialize_sensor()
+        except Exception as e:
+            print(f"[BRIDGE] Warning: Sensor init failed: {e}")
+        target_finger = finger_name if finger_name else "any"
+        if target_finger != "any" and target_finger not in fingerprint_matcher.VALID_FINGERS:
+            raise InvalidFingername(f"Invalid finger name: {target_finger}")
+        self._start_scan(self._scan_loop, ("verify", str(username), str(target_finger)))
 
-    @dbus.service.method(DEVICE_IFACE, in_signature='', out_signature='')
-    def VerifyStop(self):
+    @dbus.service.method(DEVICE_IFACE, in_signature='', out_signature='', sender_keyword='sender')
+    def VerifyStop(self, sender=None):
+        self._require_root(sender)
         print("[BRIDGE] Verify Stopped")
         self._stop_scan()
 
-    @dbus.service.method(DEVICE_IFACE, in_signature='ss', out_signature='')
-    def EnrollStart(self, username, finger_name):
+    @dbus.service.method(DEVICE_IFACE, in_signature='ss', out_signature='', sender_keyword='sender')
+    def EnrollStart(self, username, finger_name, sender=None):
+        self._require_root(sender)
         print(f"[BRIDGE] Enroll Requested for user: {username}")
+        target_finger = finger_name if finger_name else "right-index-finger"
+        if target_finger not in fingerprint_matcher.VALID_FINGERS:
+            raise InvalidFingername(f"Invalid finger name: {target_finger}")
+
         self._stop_scan()
         time.sleep(0.1)
         try:
@@ -101,54 +120,36 @@ class EgisBridge(dbus.service.Object):
         except Exception as e:
             print(f"[BRIDGE] Warning: Sensor init failed: {e}")
 
-        self.enroll_scans = [] 
-        target_finger = finger_name if finger_name else "right-index-finger"
-        self._start_scan(self._scan_loop, ("enroll", username, target_finger))
+        self.enroll_scans = []
+        self._start_scan(self._scan_loop, ("enroll", str(username), str(target_finger)))
 
-    @dbus.service.method(DEVICE_IFACE, in_signature='', out_signature='')
-    def EnrollStop(self):
+    @dbus.service.method(DEVICE_IFACE, in_signature='', out_signature='', sender_keyword='sender')
+    def EnrollStop(self, sender=None):
+        self._require_root(sender)
         print("[BRIDGE] Enroll Stopped")
         self._stop_scan()
-        
-    @dbus.service.method(DEVICE_IFACE, in_signature='', out_signature='')
-    def Cancel(self):
+
+    @dbus.service.method(DEVICE_IFACE, in_signature='', out_signature='', sender_keyword='sender')
+    def Cancel(self, sender=None):
+        self._require_root(sender)
         print("[BRIDGE] Cancel Requested")
         self._stop_scan()
 
-    @dbus.service.method(DEVICE_IFACE, in_signature='s', out_signature='as')
-    def ListEnrolledFingers(self, username):
-        fingers = self.matcher.get_enrolled_fingers(username)
+    @dbus.service.method(DEVICE_IFACE, in_signature='s', out_signature='as', sender_keyword='sender')
+    def ListEnrolledFingers(self, username, sender=None):
+        self._require_root(sender)
+        fingers = self.matcher.get_enrolled_fingers(str(username))
         print(f"[BRIDGE] Listing fingers for {username}: {fingers}")
         return fingers
 
-    @dbus.service.method(DEVICE_IFACE, in_signature='s', out_signature='')
-    def DeleteEnrolledFingers(self, username):
+    @dbus.service.method(DEVICE_IFACE, in_signature='s', out_signature='', sender_keyword='sender')
+    def DeleteEnrolledFingers(self, username, sender=None):
+        self._require_root(sender)
         print(f"[BRIDGE] Deleting prints for {username}")
-        self.matcher.delete_user_fingers(username)
-    
-    # @dbus.service.method(DEVICE_IFACE, in_signature='ss', out_signature='')
-    # def DeleteEnrolledFinger(self, username, finger_name):
-    #     print(f"[BRIDGE] Deleting {finger_name} for user '{username}'")
-        
-    #     if username == "*":
-    #         # Wildcard Logic for Root Override
-    #         print("[BRIDGE] performing wildcard search...")
-    #         found = False
-    #         import os
-    #         for filename in os.listdir(ENROLL_DIR):
-    #             if filename.endswith(f"_{finger_name}.npy"):
-    #                 # user_fingername.npy -> split at last _
-    #                 real_user = filename.rsplit('_', 1)[0]
-    #                 print(f"[BRIDGE] Deleting orphan: {filename}")
-    #                 self.matcher.delete_specific_finger(real_user, finger_name)
-    #                 found = True
-    #         if not found:
-    #             print("[BRIDGE] No matching files found.")
-    #     else:
-    #         self.matcher.delete_specific_finger(username, finger_name)
+        self.matcher.delete_user_fingers(str(username))
 
     # --- Logic Core ---
-    
+
     def _wait_for_finger_release(self):
         print("[BRIDGE] Waiting for finger release...")
         time.sleep(0.3)
@@ -171,24 +172,24 @@ class EgisBridge(dbus.service.Object):
             if not self.driver.check_sensor_clear():
                 print("[BRIDGE] Finger detected! Capturing...")
                 img, contrast = self.driver.get_live_frame()
-                if img is None: continue 
+                if img is None:
+                    continue
 
                 print(f"[BRIDGE] Captured frame. Contrast: {contrast:.2f}")
 
                 if mode == "enroll":
                     self._handle_enroll(img, username, finger_name)
                 elif mode == "verify":
-                    self._handle_verify(img, username)
-                
+                    self._handle_verify(img, username, finger_name)
+
                 if self.scanning:
                     self._wait_for_finger_release()
-            
+
             time.sleep(0.05)
 
     def _handle_enroll(self, img, username, finger_name):
         self.enroll_scans.append(img)
         count = len(self.enroll_scans)
-        
         target = ENROLL_STAGES
 
         print(f"[BRIDGE] Enroll Progress: {count}/{target}")
@@ -196,46 +197,43 @@ class EgisBridge(dbus.service.Object):
         if count < target:
             GLib.idle_add(self.EnrollStatus, "enroll-stage-passed", False)
         else:
-            unique_name = f"{username}_{finger_name}"
-            print(f"[BRIDGE] Processing enrollment for {unique_name}...")
-            success = self.matcher.enroll_finger(unique_name, self.enroll_scans)
-            
+            print(f"[BRIDGE] Processing enrollment for {username}/{finger_name}...")
+            success = self.matcher.enroll_finger(username, finger_name, self.enroll_scans)
+
             if success:
                 print("[BRIDGE] Enrollment Successful!")
                 GLib.idle_add(self.EnrollStatus, "enroll-completed", True)
             else:
                 print("[BRIDGE] Enrollment Failed")
                 GLib.idle_add(self.EnrollStatus, "enroll-failed", True)
-                
+
             self.scanning = False
 
-    def _handle_verify(self, img, username):
-        match_name, score = self.matcher.verify_finger(img)
-        
+    def _handle_verify(self, img, username, finger_name):
+        matched_finger, score = self.matcher.verify_finger(img, username, finger_name)
         min_score = MATCH_THRESHOLD
 
-        if match_name and score >= min_score:
-            print(f"[BRIDGE] Best Match: {match_name} (Score: {score})")
-            if match_name.startswith(username + "_"):
-                print("[BRIDGE] AUTHENTICATED!")
-                GLib.idle_add(self.VerifyStatus, "verify-match", True)
-                self.scanning = False
-            else:
-                print(f"[BRIDGE] Wrong user! ({match_name})")
-                GLib.idle_add(self.VerifyStatus, "verify-no-match", False)
+        if matched_finger and score >= min_score:
+            print(f"[BRIDGE] AUTHENTICATED {username} ({matched_finger}, score={score})")
+            GLib.idle_add(self.VerifyStatus, "verify-match", True)
+            self.scanning = False
         else:
             print(f"[BRIDGE] Rejected. (Score: {score}/{min_score})")
             GLib.idle_add(self.VerifyStatus, "verify-retry-scan", False)
 
     # --- Signals ---
     @dbus.service.signal(DEVICE_IFACE, signature='sb')
-    def VerifyStatus(self, result, done): pass
+    def VerifyStatus(self, result, done):
+        pass
 
     @dbus.service.signal(DEVICE_IFACE, signature='s')
-    def VerifyFingerSelected(self, finger): pass 
+    def VerifyFingerSelected(self, finger):
+        pass
 
     @dbus.service.signal(DEVICE_IFACE, signature='sb')
-    def EnrollStatus(self, result, done): pass
+    def EnrollStatus(self, result, done):
+        pass
+
 
 if __name__ == '__main__':
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)

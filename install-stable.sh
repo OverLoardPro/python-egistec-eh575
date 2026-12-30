@@ -30,6 +30,7 @@ sudo install -d -m 700 "$STATE_DIR"
 echo "[*] Copying executables and Python packages..."
 sudo install -m 755 "$SOURCE_DIR/bin/open-fprintd" "$INSTALL_DIR/open-fprintd"
 sudo install -m 755 "$SOURCE_DIR/bin/egis-bridge" "$INSTALL_DIR/egis-bridge"
+sudo install -m 755 "$SOURCE_DIR/bin/egis-migrate-templates" "$INSTALL_DIR/egis-migrate-templates"
 sudo cp -r "$SOURCE_DIR/openfprintd" "$INSTALL_DIR/"
 sudo cp -r "$SOURCE_DIR/egis_driver" "$INSTALL_DIR/"
 
@@ -41,9 +42,13 @@ sudo install -D -m 644 "$SOURCE_DIR/net.reactivated.fprint.policy" /usr/share/po
 sudo install -D -m 644 "$SOURCE_DIR/open-fprintd.service" /etc/systemd/system/open-fprintd.service
 sudo install -D -m 644 "$SOURCE_DIR/egis-bridge.service" /etc/systemd/system/egis-bridge.service
 
-# 5. Reload and enable services
-echo "[*] Reloading udev and systemd..."
+# 5. Migrate legacy .npy templates (if any) and reload services
+echo "[*] Migrating legacy fingerprint templates (if present)..."
+sudo "$INSTALL_DIR/egis-migrate-templates" || true
+
+echo "[*] Reloading udev, D-Bus, and systemd..."
 sudo udevadm control --reload-rules && sudo udevadm trigger
+sudo systemctl reload dbus || true
 sudo systemctl daemon-reload
 sudo systemctl enable open-fprintd egis-bridge
 sudo systemctl restart open-fprintd egis-bridge

@@ -1,15 +1,16 @@
 # Maintainer: Jayabbhi <abbhinavjayaraman@gmail.com>
 pkgname=open-fprintd-eh575
-pkgver=0.2.7
+pkgver=0.2.8
 pkgrel=1
-pkgdesc="Egis EH575 Fingerprint Driver and Open Fprintd Manager (Isolated /opt Install)"
+pkgdesc="Egis EH575 Fingerprint Driver and Open Fprintd Manager (Legacy Isolated /opt Install)"
 arch=('any')
-url="https://github.com/abbhinavjayaraman/python-egistec-eh575"
+url="https://github.com/OverLoardPro/python-egistec-eh575"
 license=('MIT')
 depends=('python' 'python-dbus' 'python-gobject' 'python-numpy' 'python-opencv' 'python-pyusb' 'polkit' 'dbus')
 makedepends=('git')
-conflicts=('open-fprintd-git') 
-source=("git+https://github.com/abbhinavjayaraman/python-egistec-eh575.git")
+conflicts=('open-fprintd-git')
+install=open-fprintd-eh575.install
+source=("git+https://github.com/OverLoardPro/python-egistec-eh575.git")
 sha256sums=('SKIP')
 
 package() {
@@ -22,12 +23,13 @@ package() {
 
   # --- 2. Install Executables & Libraries ---
   # Copy manually to /opt to bypass system python versioning
-  cp -r bin/open-fprintd bin/egis-bridge "$_optdir/"
+  cp -r bin/open-fprintd bin/egis-bridge bin/egis-migrate-templates "$_optdir/"
   cp -r openfprintd egis_driver "$_optdir/"
   
   # Set executable permissions
   chmod 755 "$_optdir/open-fprintd"
   chmod 755 "$_optdir/egis-bridge"
+  chmod 755 "$_optdir/egis-migrate-templates"
 
   # --- 3. Create State Directory ---
   install -d -m 700 "$pkgdir/var/lib/open-fprintd/egis"

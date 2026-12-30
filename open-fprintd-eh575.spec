@@ -1,6 +1,6 @@
 Name:           open-fprintd-eh575
-Version:        0.2.7
-Release:        3%{?dist}
+Version:        0.2.8
+Release:        1%{?dist}
 Summary:        Egis EH575 Fingerprint Driver and Open Fprintd Manager
 
 License:        MIT
@@ -34,12 +34,13 @@ true
 %install
 # --- 1. Install to /opt/egis-driver (Matches PKGBUILD) ---
 install -d %{buildroot}/opt/egis-driver
-cp -r bin/open-fprintd bin/egis-bridge %{buildroot}/opt/egis-driver/
+cp -r bin/open-fprintd bin/egis-bridge bin/egis-migrate-templates %{buildroot}/opt/egis-driver/
 cp -r openfprintd egis_driver %{buildroot}/opt/egis-driver/
 
 # Set executable permissions
 chmod 755 %{buildroot}/opt/egis-driver/open-fprintd
 chmod 755 %{buildroot}/opt/egis-driver/egis-bridge
+chmod 755 %{buildroot}/opt/egis-driver/egis-migrate-templates
 
 # --- 2. Install Systemd Services ---
 install -d %{buildroot}%{_unitdir}
@@ -63,6 +64,8 @@ install -d -m 0700 %{buildroot}%{_sharedstatedir}/open-fprintd/egis
 
 %post
 %systemd_post open-fprintd.service egis-bridge.service
+# Migrate legacy pickled .npy templates to UID-scoped .npz format
+/opt/egis-driver/egis-migrate-templates || :
 # Reload udev rules
 udevadm control --reload-rules && udevadm trigger || :
 
@@ -91,6 +94,9 @@ udevadm control --reload-rules && udevadm trigger || :
 %dir %attr(0700,root,root) %{_sharedstatedir}/open-fprintd/egis
 
 %changelog
+* Wed Dec 30 2026 OverLoardPro <reynardruslan@gmail.com> - 0.2.8-1
+- Security release: restrict egis-bridge D-Bus policy and methods to root, store templates per-UID in pickle-free .npz format, add one-time migration helper, tighten udev sensor permissions to 0600
+
 * Mon Nov 30 2026 Jayabbhi <abbhinavjayaraman@gmail.com> - 0.2.7-3
 - Repository hygiene cleanup, add MIT LICENSE file, and enforce 0700 state dir permissions
 

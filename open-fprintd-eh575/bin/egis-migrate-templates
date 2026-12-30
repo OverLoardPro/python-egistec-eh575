@@ -1,0 +1,212 @@
+#!/usr/bin/python3
+"""One-time root-only migration from legacy pickled .npy templates to v1 .npz.
+
+Legacy layout (<= 0.2.7):
+    /var/lib/open-fprintd/egis/<username>_<finger>.npy   (allow_pickle=True)
+
+New layout (0.2.8):
+    /var/lib/open-fprintd/egis/<uid>/<finger>.npz        (allow_pickle=False)
+
+Uses a restricted pickle unpickler so malformed or tampered .npy files cannot
+execute arbitrary callables during migration. Any file that fails conversion is
+renamed to <file>.legacy-failed (mode 0600) so the user can re-enroll cleanly.
+"""
+import argparse
+import codecs
+import os
+import pickle
+import stat
+import sys
+
+import numpy as np
+from numpy.lib import format as npy_format
+
+try:
+    import pwd
+except ImportError:
+    pwd = None
+
+# Allow running directly from /opt/egis-driver or the source tree.
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+for _candidate in (_SCRIPT_DIR, os.path.dirname(_SCRIPT_DIR)):
+    if os.path.isdir(os.path.join(_candidate, "egis_driver")) and _candidate not in sys.path:
+        sys.path.insert(0, _candidate)
+
+from egis_driver.fingerprint_matcher import (
+    VALID_FINGERS,
+    arrays_from_packed_keypoints,
+    save_templates_npz,
+)
+
+DEFAULT_ENROLL_DIR = "/var/lib/open-fprintd/egis"
+
+# Strict allow-list of globals permitted while unpickling legacy NumPy object arrays.
+_NP_MULTIARRAY = getattr(getattr(np, "_core", None), "multiarray", None) or np.core.multiarray
+_SAFE_GLOBALS = {
+    ("numpy.core.multiarray", "_reconstruct"): _NP_MULTIARRAY._reconstruct,
+    ("numpy._core.multiarray", "_reconstruct"): _NP_MULTIARRAY._reconstruct,
+    ("numpy", "ndarray"): np.ndarray,
+    ("numpy", "dtype"): np.dtype,
+    ("numpy.core.multiarray", "scalar"): _NP_MULTIARRAY.scalar,
+    ("numpy._core.multiarray", "scalar"): _NP_MULTIARRAY.scalar,
+    ("numpy", "float32"): np.float32,
+    ("numpy", "float64"): np.float64,
+    ("numpy", "int32"): np.int32,
+    ("numpy", "int64"): np.int64,
+    ("_codecs", "encode"): codecs.encode,
+    ("builtins", "tuple"): tuple,
+    ("builtins", "list"): list,
+    ("builtins", "float"): float,
+    ("builtins", "int"): int,
+    ("builtins", "bytes"): bytes,
+}
+
+
+class RestrictedUnpickler(pickle.Unpickler):
+    def find_class(self, module, name):
+        obj = _SAFE_GLOBALS.get((module, name))
+        if obj is None:
+            raise pickle.UnpicklingError(f"Disallowed global in legacy template: {module}.{name}")
+        return obj
+
+
+def load_legacy_npy_restricted(file_path):
+    """Read a legacy pickled .npy object array using RestrictedUnpickler only."""
+    with open(file_path, "rb") as f:
+        version = npy_format.read_magic(f)
+        if version == (1, 0):
+            shape, fortran_order, dtype = npy_format.read_array_header_1_0(f)
+        elif version == (2, 0):
+            shape, fortran_order, dtype = npy_format.read_array_header_2_0(f)
+        elif version == (3, 0):
+            shape, fortran_order, dtype = npy_format._read_array_header(f, version)
+        else:
+            raise ValueError(f"Unsupported .npy version: {version}")
+
+        if not dtype.hasobject:
+            raise ValueError("Legacy template is not an object array")
+
+        return RestrictedUnpickler(f, encoding="latin1").load()
+
+
+def parse_legacy_filename(filename):
+    """Split '<username>_<finger>.npy' using the fixed VALID_FINGERS allow-list."""
+    if not filename.endswith(".npy"):
+        return None
+    stem = filename[:-4]
+    for finger in sorted(VALID_FINGERS, key=len, reverse=True):
+        suffix = f"_{finger}"
+        if stem.endswith(suffix) and len(stem) > len(suffix):
+            username = stem[:-len(suffix)]
+            return username, finger
+    return None
+
+
+def _check_root_ownership(path, enforce_root):
+    if not enforce_root:
+        return
+    st = os.lstat(path)
+    if stat.S_ISLNK(st.st_mode):
+        raise ValueError(f"Refusing symlink: {path}")
+    if st.st_uid != 0:
+        raise PermissionError(f"Refusing non-root owned path: {path}")
+    if st.st_mode & 0o022:
+        raise PermissionError(f"Refusing group/world-writable path: {path}")
+
+
+def migrate_directory(enroll_dir, uid_resolver=None, enforce_root=True):
+    """Migrate all legacy .npy files in enroll_dir into <uid>/<finger>.npz.
+
+    Returns (migrated_count, skipped_count, failed_count).
+    """
+    if enforce_root and hasattr(os, "geteuid") and os.geteuid() != 0:
+        raise PermissionError("egis-migrate-templates must be run as root")
+
+    if not os.path.isdir(enroll_dir):
+        return 0, 0, 0
+
+    _check_root_ownership(enroll_dir, enforce_root)
+
+    if uid_resolver is None:
+        if pwd is None:
+            raise RuntimeError("POSIX pwd module unavailable; pass uid_resolver")
+        uid_resolver = lambda user: pwd.getpwnam(user).pw_uid
+
+    migrated = skipped = failed = 0
+
+    for filename in sorted(os.listdir(enroll_dir)):
+        if not filename.endswith(".npy"):
+            continue
+        src = os.path.join(enroll_dir, filename)
+        if os.path.islink(src) or not os.path.isfile(src):
+            continue
+
+        try:
+            _check_root_ownership(src, enforce_root)
+            parsed = parse_legacy_filename(filename)
+            if parsed is None:
+                raise ValueError(f"Unrecognized legacy filename format: {filename}")
+            username, finger = parsed
+            uid = int(uid_resolver(username))
+            dst = os.path.join(enroll_dir, str(uid), f"{finger}.npz")
+            if os.path.exists(dst):
+                print(f"[MIGRATE] Target already exists for {filename} -> {dst}; removing legacy file.")
+                os.remove(src)
+                skipped += 1
+                continue
+
+            raw_data = load_legacy_npy_restricted(src)
+            templates = []
+            for entry in raw_data:
+                packed_kp, des = entry
+                if des is None or len(des) < 2:
+                    continue
+                kp_geom, kp_meta = arrays_from_packed_keypoints(packed_kp)
+                des_arr = np.asarray(des, dtype=np.float32)
+                if des_arr.ndim != 2 or des_arr.shape != (kp_geom.shape[0], 128):
+                    continue
+                templates.append((kp_geom, kp_meta, des_arr))
+
+            if not templates:
+                raise ValueError("No valid templates extracted")
+
+            save_templates_npz(dst, templates)
+            os.remove(src)
+            print(f"[MIGRATE] Converted {filename} -> {uid}/{finger}.npz ({len(templates)} template(s))")
+            migrated += 1
+        except Exception as e:
+            failed += 1
+            quarantined = f"{src}.legacy-failed"
+            try:
+                os.replace(src, quarantined)
+                os.chmod(quarantined, 0o600)
+            except OSError:
+                pass
+            print(
+                f"[MIGRATE] WARNING: Could not migrate {filename} ({e}). "
+                f"Quarantined; please re-enroll this finger with fprintd-enroll.",
+                file=sys.stderr,
+            )
+
+    return migrated, skipped, failed
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--enroll-dir", default=DEFAULT_ENROLL_DIR)
+    ap.add_argument("--allow-non-root", action="store_true", help="skip root checks (tests only)")
+    args = ap.parse_args(argv)
+
+    try:
+        migrated, skipped, failed = migrate_directory(
+            args.enroll_dir, enforce_root=not args.allow_non_root
+        )
+        print(f"[MIGRATE] Summary: migrated={migrated} skipped={skipped} failed={failed}")
+        return 0
+    except Exception as e:
+        print(f"[MIGRATE] ERROR: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

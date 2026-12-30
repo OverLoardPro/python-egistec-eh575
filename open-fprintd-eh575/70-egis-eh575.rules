@@ -1,2 +1,2 @@
-# EgisTec EH575 Fingerprint Sensor
-SUBSYSTEM=="usb", ATTR{idVendor}=="1c7a", ATTR{idProduct}=="0575", MODE="0660", GROUP="input"
+# EgisTec EH575 Fingerprint Sensor (accessed only by root egis-bridge service)
+SUBSYSTEM=="usb", ATTR{idVendor}=="1c7a", ATTR{idProduct}=="0575", MODE="0600", OWNER="root", GROUP="root"
