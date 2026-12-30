@@ -27,9 +27,27 @@ Experimental Linux user-space driver, OpenCV SIFT/FLANN matcher, and `open-fprin
 ├── PKGBUILD / .SRCINFO          # Arch Linux packaging
 ├── open-fprintd-eh575.spec      # Fedora / RPM packaging
 ├── build-srpm.sh                # Helper script to package tarball and build SRPM
-├── ghidra_dumps/                # Ghidra decompilations of Windows Egis 0575 DLLs
-└── wireshark/                   # Windows USBPcap captures and packet exports
+├── tools/
+│   └── sanitize_capture.py      # Strips fingerprint image payloads from USB captures
+└── wireshark/
+    ├── sanitized/               # Windows USBPcap captures with image payloads zeroed
+    ├── whello_sheet.csv         # Packet summary export (no payloads)
+    └── 1-6.json                 # Enumeration packets (no payloads)
 ```
+
+## Captures & Privacy
+
+Raw captures of this sensor contain images of real fingerprints, which cannot be revoked like a password. Only sanitized captures are published: every device-to-host bulk payload of 64 bytes or more (the 5120 + 236-byte image transfers) is zeroed, while command bytes, short register responses, timing, transfer lengths, and the host's 5356-byte calibration upload (`73 14 ec`) are kept.
+
+To contribute a capture:
+
+```bash
+python3 tools/sanitize_capture.py --audit my_capture.pcapng
+python3 tools/sanitize_capture.py -o wireshark/sanitized my_capture.pcapng
+python3 tools/sanitize_capture.py --verify wireshark/sanitized/my_capture.pcapng
+```
+
+Raw captures, decompiled vendor code, and fingerprint datasets are git-ignored and must never be committed.
 
 ## Dependencies
 

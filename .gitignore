@@ -10,6 +10,23 @@ venv/
 
 # Local sensor / enrollment data
 .egistec/*
+*.npy
+*.npz
+
+# Privacy & licensing: never commit biometric data or decompiled vendor code.
+# Raw captures and Ghidra output may live here locally but stay untracked;
+# only sanitized captures (tools/sanitize_capture.py) are published.
+ghidra_dumps/
+wireshark/*
+!wireshark/sanitized/
+!wireshark/whello_sheet.csv
+!wireshark/1-6.json
+continuous_scans/
+test_scans/
+dataset/
+
+# libfprint fork checkout (separate repository)
+libfprint/
 
 # Arch Linux / makepkg build artifacts
 src/

@@ -10,3 +10,7 @@
 PKGBUILD text eol=lf
 .SRCINFO text eol=lf
 open-fprintd-eh575/bin/* text eol=lf
+
+# Captures are stored byte-for-byte (sanitizer verification depends on it)
+*.pcapng binary
+wireshark/** -text
