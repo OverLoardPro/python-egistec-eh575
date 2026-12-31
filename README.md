@@ -331,22 +331,6 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for clean-room rules and `sanitize_capt
 | First press right after opening the sensor is ignored | The driver requires 2 empty frames (~100 ms) on open to calibrate per-session background subtraction. Keep your finger off the sensor for a moment when the prompt starts, then press. |
 | `tshark: There is no device named "usbmon1"` (when recording tests) | Load the kernel USB monitor module first: `sudo modprobe usbmon`. |
 
----
-
-## Roadmap Status
-
-All engineering milestones for native EH575 support are complete:
-
-- [x] **Step 1 — Privacy Purge:** History cleaned via `git filter-repo`; sanitized captures published under `wireshark/sanitized/` with automated `--verify` CI checks.
-- [x] **Step 2 — Legacy `open-fprintd-eh575` v0.2.8:** Root-only D-Bus/udev policies, per-UID pickle-free `.npz` storage, safe template migrator, and legacy freeze.
-- [x] **Step 3 — Clean-Room Protocol Spec:** [`docs/PROTOCOL.md`](docs/PROTOCOL.md) written and updated with M2/M3 hardware findings (polarity, variance ranges, center mux seam).
-- [x] **Milestone 1 — Native `egis0575` Driver & `umockdev` Test:** `FpImageDevice` driver running end-to-end with stock `fprintd` and passing `umockdev` capture replay.
-- [x] **Milestone 2 — Background Calibration & Accuracy Harness:** Mandatory empty-sensor background subtraction, 3×3 bad-pixel filter, 4×2 coverage gating, and `sigfm-eval` benchmark harness.
-- [x] **Milestone 3 — SIGFM Matcher & System Integration:** Separate rebase-ready SIGFM series achieving 0% FAR and ~4% clean FRR, validated across `sudo`, lock screen, and suspend/resume.
-- [x] **Milestone 4 — Packaging, CI & Feature-Complete Release:** Reproducible Arch AUR and Fedora COPR manifests pinned to `v1.94.100-eh575.1`, CI pipelines on both repos, and legacy sunset notices.
-
----
-
 <details>
 <summary><strong>Legacy <code>open-fprintd-eh575</code> (Frozen at v0.2.8)</strong></summary>
 
