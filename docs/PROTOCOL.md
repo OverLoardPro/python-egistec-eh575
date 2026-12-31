@@ -58,12 +58,18 @@ Every control response should be verified for:
 
 ---
 
-## 3. Frame Geometry
+## 3. Frame Geometry & Sensor Characteristics
 
 - **Dimensions:** `103 × 52` pixels (`0x67 × 0x34`), 8-bit unsigned grayscale (`uint8`).
 - **Frame size:** `103 × 52 = 5356` bytes (`0x14ec`).
 - **USB transfer layout:** Request `45 47 49 53 64 14 ec` instructs the sensor to stream `0x14ec` (5356) bytes. On the wire, the host receives this in two Bulk IN transfers: **5120 bytes** (10 × 512 B USB packets) followed by **236 bytes** (a short packet terminating the transfer).
-- **Important bug in the Python prototype:** `egis_driver.py` sets `IMG_HEIGHT = 50` (5150 bytes), reads once with a 10000-byte buffer, and discards the trailing 236-byte transfer in a "drain" read, losing the bottom 2 rows of the sensor. The C `libfprint` driver MUST read the full **5356 bytes** (accumulating transfers until 5356 bytes are received or a short packet ends the frame early) and set `img_width = 103`, `img_height = 52`.
+- **Important bug in the Python prototype:** `egis_driver.py` sets `IMG_HEIGHT = 50` (5150 bytes), reads once with a 10000-byte buffer, and discards the trailing 236-byte transfer in a "drain" read, losing the bottom 2 rows of the sensor. The C `libfprint` driver reads the full **5356 bytes** (accumulating transfers until 5356 bytes are received or a short packet ends the frame early) at native `103 × 52`, then bilinearly upscales 2× to `206 × 104` for feature extraction.
+
+### Hardware Image Characteristics (Observed on Live EH575 Silicon)
+
+- **Inverted ridge polarity:** Capacitive ridges read **bright** against a **dark** empty-sensor background. Because `libfprint` matchers expect dark ridges on a light background, the driver flags captured images with `FPI_IMAGE_COLORS_INVERTED`.
+- **Fixed-pattern silicon noise & variance ranges:** An uncovered sensor still exhibits measurable fixed-pattern background texture with a raw variance (`fpi_std_sq_dev`) of roughly **250** (consistently `< 550`). A pressed finger raises raw frame variance to **~1000–1800**. Without subtracting an empty-sensor background frame, contrast stretching amplifies the static silicon pattern and causes false matches between unrelated fingers.
+- **Center 4-quadrant mux seam ("+" crosshair):** Some frames exhibit a transient bright saturated streak along the sensor's central readout quadrant boundaries at raw coordinates **`x ≈ 50–52`** (`W/2 - 2 .. W/2 + 2`) and **`y ≈ 25–26`** (`H/2 - 2 .. H/2 + 1`). If left unhandled, this fixed artifact can inflate tile variance on partial touches and produce spurious co-located keypoints at zero displacement between different fingers.
 
 ---
 
@@ -170,28 +176,36 @@ Notice register `0x00` transitions from `0xaa` (idle ready) to `0xab` right afte
 
 ## 6. Calibration & Differences from Windows Captures
 
-Comparing `egis_driver.py` against `wireshark/sanitized/windows-helllo.pcapng` and `egis0575_1.txt.pcapng` shows four differences to reconcile in Milestone 2:
+Comparing `egis_driver.py` against `wireshark/sanitized/windows-helllo.pcapng` and `egis0575_1.txt.pcapng` shows four differences and how the C `egis0575` driver handles them:
 
-1. **Reset polling (`60 00 00`):** Windows polls register `0x00` in a loop until the returned value is `0xaa` (12 polls observed in both `egis0575_1` and `windows-helllo`), rather than a fixed count of 5 reads.
-2. **Host→Device bulk upload (`73 14 ec`):** Immediately after `60 50 03` in Stage C, the Windows driver sends `EGIS 73 14 ec` followed by a 5356-byte (`103 × 52`) Bulk OUT transfer and receives `SIGE 14 ec 01`. The payload bytes are identical across separate Windows sessions (values clustered in `24..40`, mean `30.9`), consistent with a per-sensor fixed-pattern/offset calibration table. Without it, frames still capture cleanly in the Python prototype, though image uniformity may improve with either this table or host-side background subtraction.
-3. **First-frame `60 0f 03` read:** Observed once on the first capture after init (`resp[5] == 0x20`), not repeated on subsequent frames.
-4. **Hardware finger-detect mode (`71 45 06 ...`):** Between active capture bursts, Windows writes a different analog block (`63 09 0b 83 f4 03 44 03 0c 17 20 01 0a 72`), switches `63 01 02 0c 03`, sends `71 45 06 00 a3 87 13 00 03`, and polls `60 01 ..` (`reg 0x01`) while idle until a finger event occurs.
+1. **Reset polling (`60 00 00`) — Adopted:** Windows polls register `0x00` in a loop until the returned value is `0xaa` (12 polls observed in both `egis0575_1` and `windows-helllo`), rather than a fixed count of 5 reads. The C driver polls up to 30 times (2 ms delay) until `reg 0x00 == 0xaa`.
+2. **Host→Device bulk upload (`73 14 ec`) — Replaced by host-side calibration:** Immediately after `60 50 03` in Stage C, the Windows driver sends `EGIS 73 14 ec` followed by a 5356-byte (`103 × 52`) Bulk OUT transfer and receives `SIGE 14 ec 01`. The payload bytes are identical across separate Windows sessions (values clustered in `24..40`, mean `30.9`), consistent with a per-sensor fixed-pattern/offset calibration table. Rather than relying on a per-unit vendor table, the C driver performs mandatory in-memory empty-sensor background subtraction on open (Section 7).
+3. **First-frame `60 0f 03` read — Optional:** Observed once on the first capture after init (`resp[5] == 0x20`), not repeated on subsequent frames and not required for reliable capture.
+4. **Hardware finger-detect mode (`71 45 06 ...`) — Optional future optimization:** Between active capture bursts, Windows writes a different analog block (`63 09 0b 83 f4 03 44 03 0c 17 20 01 0a 72`), switches `63 01 02 0c 03`, sends `71 45 06 00 a3 87 13 00 03`, and polls `60 01 ..` (`reg 0x01`) while idle until a finger event occurs. The C driver currently uses frame-polling instead.
 
 ---
 
-## 7. Finger Detection & Host-Side Calibration (C Driver Strategy)
+## 7. Finger Detection, Calibration & Matching (Verified C Driver Strategy)
 
-- **Milestone 1 (polling):** Use an `FpImageDevice` SSM polling loop modeled on upstream `egis0570`: capture a `103 × 52` frame, compute pixel standard deviation (contrast), and report finger-present when `stddev >= 31.0` (the threshold proven in `egis_driver.py`) and finger-absent after 2 consecutive below-threshold frames. Reuse the triggering frame directly rather than capturing a second frame.
-- **Milestone 2 (in-memory session calibration):** On device open (with no finger present), capture an empty-sensor background frame (`103 × 52`) in memory, subtract it from subsequent finger frames (re-centering around mid-gray and clamping to `0..255`), and replace isolated bad pixels (outliers relative to their 3×3 neighborhood) with the local median before passing the image to `libfprint`.
+The production `egis0575` driver uses an `FpImageDevice` SSM polling loop with the following pipeline, validated on live hardware:
+
+1. **Mandatory in-memory empty-sensor background calibration:** On device open, the driver refuses touch detection until it observes at least **2 consecutive empty frames** (`raw_var < 550`), averaging up to **4 empty frames** into an in-memory per-session `bg_frame` (`103 × 52`). Subsequent idle empty frames refine the average up to 4 frames.
+2. **Background subtraction, bad-pixel filtering & normalization:** Each candidate frame is subtracted from `bg_frame` in `int16`, cleaned with a 3×3 median outlier filter (replacing isolated pixels deviating by `> 40` from their neighborhood median), and normalized via 1%–99% percentile contrast stretching.
+3. **4×2 tile coverage gating & touch settling:** The cleaned difference image is evaluated across a **4×2 grid (8 tiles)** while excluding the central mux seam band (`y ∈ [H/2 - 2, H/2 + 1]`, `x ∈ [W/2 - 2, W/2 + 2]`).
+   - **Touch onset:** `≥ 2` active tiles (tile variance `≥ 80`) and overall `diff_var ≥ 150`.
+   - **Settling:** After initial contact, the driver captures up to **5 settle frames** (50 ms apart) and retains the frame maximizing `(active_tiles, diff_var)`.
+   - **Quality gate:** Partial or low-contrast grazes (`< 6/8` active tiles or `p99 - p1 < 35`) are rejected via `fpi_image_device_retry_scan(FP_DEVICE_RETRY_CENTER_FINGER)` instead of entering enrollment or verification.
+   - **Finger release:** Debounced over **2 consecutive frames** with `0` active tiles and `diff_var < 80`.
+4. **2× bilinear upscale & SIGFM matching:** Accepted frames are bilinearly upscaled 2× (`206 × 104`) and tagged `FPI_IMAGE_COLORS_INVERTED`. Because this small-area sensor rarely contains the ≥ 10 minutiae required by NBIS Bozorth3, `egis0575` uses the **SIGFM** matcher backend (CLAHE + border/background/saturated-seam masking + OpenCV SIFT + RootSIFT bidirectional matching + 4-DOF rigid-similarity RANSAC + spatial inlier deduplication) with **20 enrollment stages** and **match threshold 13**.
 
 ---
 
 ## 8. Open Unknowns
 
-The following details are not yet fully understood from the sanitized captures and should be investigated in Milestone 2:
+The following protocol details from Windows captures remain optional future research items (none block production reliability):
 
 - Exact register map for the 11-byte burst `63 09 0b ...` (gain, VRV/offset, integration time — note the two variants observed: `83 24 00 44 0f 08 20 20 01 05 12` during capture vs `83 f4 03 44 03 0c 17 20 01 0a 72` before detect mode).
 - Exact meaning of the 3 bytes returned by `62 67 03` (fluctuates slightly per frame, e.g., `5d 64 5f`, `5d 67 60`, `5d 65 60` — possibly sensor temperature/DC offset or ADC telemetry).
-- How the Windows driver derives the 5356-byte `73 14 ec` table on first calibration, and whether omitting it affects FRR once host-side background subtraction is enabled.
-- Exact exit condition of the `60 01 ..` hardware detect poll loop (`71 45 06 00 a3 87 13 00 03`) and whether interrupt endpoints `0x83`/`0x84` are ever used on suspend/wakeup.
-- Suspend/resume behavior: whether a simple re-run of Stage A–D on resume always recovers the sensor without a USB port reset.
+- How the Windows driver derives the 5356-byte `73 14 ec` calibration table on first initialization. Host-side empty-sensor background subtraction already removes fixed-pattern noise cleanly without uploading `73 14 ec` (0% FAR across 9,000 pairwise / 600 multi-template impostors).
+- Exact purpose of the first-frame `60 0f 03` read observed in Windows captures.
+- Exact exit condition of the `60 01 ..` hardware detect poll loop (`71 45 06 00 a3 87 13 00 03`) and whether interrupt endpoints `0x83`/`0x84` are ever used on suspend/wakeup (adopting hardware detect could reduce USB traffic while waiting for a finger; re-running Stage A–D on reactivation already recovers cleanly across suspend/resume).
