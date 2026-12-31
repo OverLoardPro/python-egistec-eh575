@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Security Tests & Capture Privacy Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy
+
+      - name: Run legacy v0.2.8 security and migration unit tests
+        run: python -B -m unittest discover -s tests -v
+
+      - name: Verify sanitized USB captures contain zero image payloads
+        run: |
+          python -B tools/sanitize_capture.py --verify \
+            wireshark/sanitized/*.pcapng \
+            wireshark/sanitized/*.txt
+
+      - name: Syntax-check shell scripts
+        run: bash -n tools/capture_dataset.sh install-stable.sh build-srpm.sh
+
+      - name: Guard against accidentally committed raw biometric artifacts
+        run: |
+          set -euo pipefail
+          forbidden=$(git ls-files '*.npy' '*.npz' '*.pgm' 'ghidra_dumps/*' 'wireshark/raw/*' 'dataset/*')
+          if [[ -n "$forbidden" ]]; then
+            echo "ERROR: Forbidden biometric or raw capture artifacts tracked in git:" >&2
+            printf '%s\n' "$forbidden" >&2
+            exit 1
+          fi
+          echo "OK: No forbidden biometric or decompiled artifacts tracked."

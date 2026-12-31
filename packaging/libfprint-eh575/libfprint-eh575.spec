@@ -1,19 +1,21 @@
 %global upstream_ver 1.94.100
-%global git_branch   egis0575
+%global fork_rel     1
+%global fork_tag     v%{upstream_ver}-eh575.%{fork_rel}
 
 Name:           libfprint-eh575
 Version:        %{upstream_ver}
-Release:        1%{?dist}
+Release:        %{fork_rel}%{?dist}
 Summary:        Toolkit for fingerprint scanners with EgisTec EH575 (1c7a:0575) and SIGFM support
 
 License:        LGPL-2.1-or-later
 URL:            https://github.com/OverLoardPro/libfprint-eh575
-Source0:        %{url}/archive/refs/heads/%{git_branch}.tar.gz#/%{name}-%{version}.tar.gz
+Source0:        %{url}/archive/refs/tags/%{fork_tag}.tar.gz#/%{name}-%{upstream_ver}-eh575.%{fork_rel}.tar.gz
 
 BuildRequires:  gcc
 BuildRequires:  gcc-c++
 BuildRequires:  meson >= 0.62.0
 BuildRequires:  ninja-build
+BuildRequires:  python3
 BuildRequires:  gobject-introspection-devel
 BuildRequires:  systemd-rpm-macros
 BuildRequires:  pkgconfig(glib-2.0) >= 2.68
@@ -49,7 +51,7 @@ Development headers, pkg-config files, and GObject introspection metadata
 for %{name}.
 
 %prep
-%autosetup -n libfprint-eh575-%{git_branch}
+%autosetup -n %{name}-%{upstream_ver}-eh575.%{fork_rel}
 
 %build
 %meson \
@@ -92,4 +94,4 @@ udevadm control --reload-rules >/dev/null 2>&1 || :
 
 %changelog
 * Thu Dec 31 2026 OverLoardPro <reynardruslan@gmail.com> - 1.94.100-1
-- Initial native libfprint-eh575 package based on upstream v1.94.100 with egis0575 driver and SIGFM matcher
+- Feature-complete v1.94.100-eh575.1 release based on upstream v1.94.100 with clean-room egis0575 driver, SIGFM matcher, and umockdev regression test

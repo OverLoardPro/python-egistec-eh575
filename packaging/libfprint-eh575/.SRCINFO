@@ -8,6 +8,7 @@ pkgbase = libfprint-eh575
 	license = LGPL-2.1-or-later
 	checkdepends = cairo
 	makedepends = git
+	makedepends = glib2-devel
 	makedepends = gobject-introspection
 	makedepends = meson
 	makedepends = python
@@ -24,7 +25,7 @@ pkgbase = libfprint-eh575
 	provides = libfprint=1.94.100
 	provides = libfprint-2.so=2-64
 	conflicts = libfprint
-	source = libfprint-eh575::git+https://github.com/OverLoardPro/libfprint-eh575.git#branch=egis0575
+	source = libfprint-eh575::git+https://github.com/OverLoardPro/libfprint-eh575.git#tag=v1.94.100-eh575.1
 	sha256sums = SKIP
 
 pkgname = libfprint-eh575
