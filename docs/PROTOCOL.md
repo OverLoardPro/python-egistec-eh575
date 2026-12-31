@@ -196,7 +196,7 @@ The production `egis0575` driver uses an `FpImageDevice` SSM polling loop with t
    - **Settling:** After initial contact, the driver captures up to **5 settle frames** (50 ms apart) and retains the frame maximizing `(active_tiles, diff_var)`.
    - **Quality gate:** Partial or low-contrast grazes (`< 6/8` active tiles or `p99 - p1 < 35`) are rejected via `fpi_image_device_retry_scan(FP_DEVICE_RETRY_CENTER_FINGER)` instead of entering enrollment or verification.
    - **Finger release:** Debounced over **2 consecutive frames** with `0` active tiles and `diff_var < 80`.
-4. **2× bilinear upscale & SIGFM matching:** Accepted frames are bilinearly upscaled 2× (`206 × 104`) and tagged `FPI_IMAGE_COLORS_INVERTED`. Because this small-area sensor rarely contains the ≥ 10 minutiae required by NBIS Bozorth3, `egis0575` uses the **SIGFM** matcher backend (CLAHE + border/background/saturated-seam masking + OpenCV SIFT + RootSIFT bidirectional matching + 4-DOF rigid-similarity RANSAC + spatial inlier deduplication) with **20 enrollment stages** and **match threshold 13**.
+4. **2× bilinear upscale & SIGFM matching:** Accepted frames are bilinearly upscaled 2× (`206 × 104`) and tagged `FPI_IMAGE_COLORS_INVERTED`. Because this small-area sensor rarely contains the ≥ 10 minutiae required by NBIS Bozorth3, `egis0575` uses the **SIGFM** matcher backend (CLAHE + border/background/saturated-seam masking + OpenCV SIFT + RootSIFT bidirectional matching + 4-DOF rigid-similarity RANSAC + spatial inlier deduplication) with **30 enrollment stages** and **match threshold 13**.
 
 ---
 

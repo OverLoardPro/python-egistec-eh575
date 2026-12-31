@@ -33,7 +33,7 @@ The native driver lives in **[`OverLoardPro/libfprint-eh0575`](https://github.co
 
 ## Verified Hardware Benchmark
 
-Evaluated offline with `examples/sigfm-eval` on a private 5-finger × 30-scan live hardware dataset (`150` scans, varied daily finger placement) using the shipped driver defaults (**20 enrollment stages**, **`EGIS0575_SIGFM_THRESHOLD = 13`**):
+Evaluated offline with `examples/sigfm-eval` on a private 5-finger × 30-scan live hardware dataset (`150` scans, varied daily finger placement) at **`EGIS0575_SIGFM_THRESHOLD = 13`** (20-template holdout split; the driver ships with **`EGIS0575_ENROLL_STAGES = 30`** for even broader daily coverage):
 
 | Evaluation Mode | Genuine Trials | Impostor Trials | Impostor Accept (FAR) | Genuine Reject (FRR) | Score Distribution |
 |---|---:|---:|---:|---:|---|
@@ -158,14 +158,14 @@ fprintd-list "$USER"
 
 You should see `Egis Technology Inc. (aka. LighTuning) EH575` listed under `found 1 devices`.
 
-Now enroll a finger. Because the EH575 is a small `103×52` sensor, enrollment takes **20 presses** (`EGIS0575_ENROLL_STAGES = 20`):
+Now enroll a finger. Because the EH575 is a small `103×52` sensor, enrollment takes **30 presses** (`EGIS0575_ENROLL_STAGES = 30`):
 
 ```bash
 # Option A: Standard enrollment (default: right-index-finger)
 fprintd-enroll
 
-# Option B: Enroll with a live [X/20] progress counter
-fprintd-enroll | awk '/enroll-stage-passed/{c++; printf "[%2d/20] %s\n", c, $0; fflush(); next} {print; fflush()}'
+# Option B: Enroll with a live [X/30] progress counter
+fprintd-enroll | awk '/enroll-stage-passed/{c++; printf "[%2d/30] %s\n", c, $0; fflush(); next} {print; fflush()}'
 
 # Enroll additional fingers by name (e.g. left-index-finger, right-middle-finger, right-thumb)
 fprintd-enroll -f left-index-finger
@@ -174,7 +174,7 @@ fprintd-enroll -f left-index-finger
 **Tips for the best match rate:**
 - Wait a split second after the prompt starts before your first touch so the driver can capture 2 empty background calibration frames (~100 ms).
 - Press firmly and squarely across the center of the sensor. If you see `enroll-finger-not-centered`, lift briefly and re-center — that is the partial-graze quality gate working as intended.
-- Shift and rotate your finger slightly across the 20 samples to cover how you naturally press it day to day.
+- Shift and rotate your finger slightly across the 30 samples to cover how you naturally press it day to day.
 
 Test verification with both your enrolled finger and an unenrolled finger:
 
