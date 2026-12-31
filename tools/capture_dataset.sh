@@ -35,20 +35,33 @@ for i in $(seq -w 1 "$COUNT"); do
         echo "[${i}/${COUNT}] Skipping existing ${target}"
         continue
     fi
+    consec_failures=0
     while true; do
         echo -n "[${i}/${COUNT}] Press ${FINGER} on sensor... "
         rm -f "$target"
         # Upstream libfprint examples/img-capture always exits with EXIT_FAILURE
         # even after writing the PGM, so check file creation instead of $?.
-        "$IMG_CAPTURE" "$target" >/dev/null 2>&1 || true
+        log_output=$("$IMG_CAPTURE" "$target" 2>&1 || true)
         if [[ -s "$target" ]]; then
             chmod 600 "$target"
             echo "saved ${target}"
             break
         else
-            echo "FAILED (retrying — press again)"
+            consec_failures=$((consec_failures + 1))
+            echo "FAILED (attempt ${consec_failures})"
+            # Surface warnings/errors from img-capture instead of hiding them
+            err_lines=$(printf '%s\n' "$log_output" | grep -iE 'WARNING|CRITICAL|ERROR|busy|claim|failed|No devices' | tail -n 5 || true)
+            if [[ -n "$err_lines" ]]; then
+                printf '%s\n' "$err_lines" | sed 's/^/    /'
+            else
+                printf '%s\n' "$log_output" | tail -n 5 | sed 's/^/    /'
+            fi
             rm -f "$target"
-            sleep 0.3
+            if [[ $consec_failures -ge 3 ]]; then
+                echo "Aborting after 3 consecutive failures. Is open-fprintd or fprintd holding the sensor?" >&2
+                exit 1
+            fi
+            sleep 0.5
         fi
     done
     sleep 0.2
