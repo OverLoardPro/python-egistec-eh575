@@ -44,69 +44,193 @@ Evaluated offline with `examples/sigfm-eval` on a private 5-finger × 30-scan li
 
 ---
 
-## Installation
+## Installation & Setup Guide
 
-### Arch Linux (AUR / Local `makepkg`)
+Follow these steps to install `libfprint-eh575`, enroll your fingerprints, and enable fingerprint authentication for `sudo` and your lock screen.
 
-Install `libfprint-eh575` (provides and conflicts with `libfprint`) alongside stock `fprintd`:
+> **Already using legacy `open-fprintd-eh575`?** Remove it first — see [Migrating from Legacy `open-fprintd-eh575`](#migrating-from-legacy-open-fprintd-eh575) below before starting Step 2.
+
+---
+
+### Step 1: Verify Your Sensor Hardware
+
+Confirm your laptop has the EgisTec EH575 sensor (`1c7a:0575`):
 
 ```bash
-# Option A: Build directly from this repository
-git clone https://github.com/OverLoardPro/python-egistec-eh575.git
-cd python-egistec-eh575/packaging/libfprint-eh575
-makepkg -si
-sudo pacman -S --needed fprintd
-
-# Option B: From AUR (once published)
-yay -S libfprint-eh575 fprintd
+lsusb | grep -i 1c7a:0575
 ```
 
-### Fedora / RHEL (RPM / COPR)
+You should see output similar to:
 
-Build an RPM from [`packaging/libfprint-eh575/libfprint-eh575.spec`](packaging/libfprint-eh575/libfprint-eh575.spec) (provides/conflicts `libfprint`) or install from COPR once enabled, then ensure stock `fprintd` is installed:
-
-```bash
-sudo dnf install fprintd
-```
-
-### Building from Source (Any Linux Distro)
-
-Requires standard `libfprint` build dependencies plus OpenCV (`opencv5` or `opencv4` via `pkg-config`):
-
-```bash
-git clone -b egis0575 https://github.com/OverLoardPro/libfprint-eh0575.git
-cd libfprint-eh0575
-meson setup build -Ddrivers=default -Ddoc=false -Dgtk-examples=false -Dinstalled-tests=false
-meson compile -C build
-meson test -C build --suite unit-tests --print-errorlogs
-sudo meson install -C build
-sudo udevadm control --reload-rules
-sudo udevadm trigger --subsystem-match=usb --attr-match=idVendor=1c7a --attr-match=idProduct=0575
+```text
+Bus 001 Device 003: ID 1c7a:0575 LighTuning Technology Inc. EgisTec EH575
 ```
 
 ---
 
-## Usage & PAM Setup
+### Step 2: Install `libfprint-eh575` and Stock `fprintd`
 
-### Enrolling & Verifying with Stock `fprintd`
+`libfprint-eh575` is a drop-in, ABI-compatible replacement for `libfprint`. Pick the instructions for your distribution:
 
-Each finger uses **20 enrollment stages** (`EGIS0575_ENROLL_STAGES = 20`) to capture slight shifts and rotations across the small `103×52` sensor:
+#### Arch Linux / EndeavourOS / Manjaro
+
+**Option A — Build & install directly from this repository:**
 
 ```bash
-# Standard enrollment (vary finger position slightly between presses)
+# Ensure base build tools and git are installed
+sudo pacman -S --needed base-devel git
+
+# Clone this repo and build the Arch package
+git clone https://github.com/OverLoardPro/python-egistec-eh575.git
+cd python-egistec-eh575/packaging/libfprint-eh575
+makepkg -si
+# If pacman asks to replace stock `libfprint` with `libfprint-eh575`, answer `y`.
+
+# Install stock fprintd
+sudo pacman -S --needed fprintd
+```
+
+**Option B — From AUR (once published):**
+
+```bash
+yay -S libfprint-eh575 fprintd
+# or: paru -S libfprint-eh575 fprintd
+```
+
+#### Fedora / RHEL-based
+
+```bash
+# Install RPM build tools
+sudo dnf install -y rpm-build rpmdevtools dnf-plugins-core
+rpmdev-setuptree
+
+# Fetch spec, source tarball, and build dependencies
+git clone https://github.com/OverLoardPro/python-egistec-eh575.git
+cp python-egistec-eh575/packaging/libfprint-eh575/libfprint-eh575.spec ~/rpmbuild/SPECS/
+spectool -g -R ~/rpmbuild/SPECS/libfprint-eh575.spec
+sudo dnf builddep -y ~/rpmbuild/SPECS/libfprint-eh575.spec
+
+# Build and install (replaces stock libfprint cleanly)
+rpmbuild -bb ~/rpmbuild/SPECS/libfprint-eh575.spec
+sudo dnf install -y --allowerasing ~/rpmbuild/RPMS/$(uname -m)/libfprint-eh575-[0-9]*.rpm fprintd
+```
+
+#### Ubuntu / Debian / Pop!_OS / Linux Mint (Build from Source)
+
+```bash
+# 1. Install build dependencies, OpenCV 4, and stock fprintd + PAM module
+sudo apt update
+sudo apt install -y \
+  git meson ninja-build gcc g++ pkg-config \
+  libglib2.0-dev libgusb-dev libgudev-1.0-dev libpixman-1-dev \
+  libssl-dev libopencv-dev libcairo2-dev \
+  gobject-introspection libgirepository1.0-dev udev systemd-dev \
+  fprintd libpam-fprintd
+
+# 2. Clone the driver fork and build
+git clone -b egis0575 https://github.com/OverLoardPro/libfprint-eh0575.git
+cd libfprint-eh0575
+meson setup build --prefix=/usr -Ddrivers=default -Ddoc=false -Dgtk-examples=false -Dinstalled-tests=false
+meson compile -C build
+meson test -C build --suite unit-tests --print-errorlogs
+
+# 3. Install system-wide and reload udev / fprintd
+sudo meson install -C build
+sudo ldconfig
+sudo udevadm control --reload-rules
+sudo udevadm trigger --subsystem-match=usb --attr-match=idVendor=1c7a --attr-match=idProduct=0575
+sudo systemctl restart fprintd
+```
+
+#### Other Linux Distributions (Generic Source Build)
+
+Install standard `libfprint` build dependencies (`meson >= 0.62`, `ninja`, `gcc`/`g++`, `glib2 >= 2.68`, `libgusb >= 0.2.0`, `libgudev`, `pixman`, `openssl >= 3.0`, `gobject-introspection`, `udev`, `cairo`) plus **OpenCV 4 or 5** (`opencv5` or `opencv4` via `pkg-config`) and stock `fprintd`, then run steps 2–3 from the Ubuntu/Debian section above.
+
+---
+
+### Step 3: Enroll & Verify Your Fingerprints
+
+First confirm that `fprintd` detects the sensor:
+
+```bash
+fprintd-list "$USER"
+```
+
+You should see `Egis Technology Inc. (aka. LighTuning) EH575` listed under `found 1 devices`.
+
+Now enroll a finger. Because the EH575 is a small `103×52` sensor, enrollment takes **20 presses** (`EGIS0575_ENROLL_STAGES = 20`):
+
+```bash
+# Option A: Standard enrollment (default: right-index-finger)
 fprintd-enroll
 
-# Optional: display a live [X/20] stage counter without forking fprintd
+# Option B: Enroll with a live [X/20] progress counter
 fprintd-enroll | awk '/enroll-stage-passed/{c++; printf "[%2d/20] %s\n", c, $0; fflush(); next} {print; fflush()}'
 
-# Verify your enrolled finger
+# Enroll additional fingers by name (e.g. left-index-finger, right-middle-finger, right-thumb)
+fprintd-enroll -f left-index-finger
+```
+
+**Tips for the best match rate:**
+- Wait a split second after the prompt starts before your first touch so the driver can capture 2 empty background calibration frames (~100 ms).
+- Press firmly and squarely across the center of the sensor. If you see `enroll-finger-not-centered`, lift briefly and re-center — that is the partial-graze quality gate working as intended.
+- Shift and rotate your finger slightly across the 20 samples to cover how you naturally press it day to day.
+
+Test verification with both your enrolled finger and an unenrolled finger:
+
+```bash
 fprintd-verify
 ```
 
-### Enabling `pam_fprintd` for `sudo` and Lock Screens
+Your enrolled finger should return `Verify result: verify-match (done)`, and any other finger should return `verify-no-match`.
 
-- **Arch Linux:** Follow the [Arch Wiki `fprint` guide](https://wiki.archlinux.org/title/Fprint) — add `auth sufficient pam_fprintd.so` near the top of `/etc/pam.d/sudo` and your display manager / screen locker PAM config (e.g. `lightdm`, `sddm`, `gdm-fingerprint`, `xfce4-screensaver`, `polkit-1`).
-- **Fedora:** Run `sudo authselect enable-feature with-fingerprint` (and `sudo authselect apply-changes`).
+---
+
+### Step 4: Enable Fingerprint Auth for `sudo` & Lock Screens (PAM)
+
+> **Safety tip:** Before editing `/etc/pam.d/*` manually, keep a second terminal open with an active `sudo -i` root shell so you can easily revert a typo.
+
+#### Ubuntu / Debian
+```bash
+sudo pam-auth-update
+```
+Enable **Fingerprint authentication** in the menu and select **OK**.
+
+#### Fedora
+```bash
+sudo authselect enable-feature with-fingerprint
+sudo authselect apply-changes
+```
+
+#### Arch Linux
+Follow the [Arch Wiki `fprint` guide](https://wiki.archlinux.org/title/Fprint). To enable fingerprint auth for `sudo`, add `auth sufficient pam_fprintd.so` as the first `auth` rule in `/etc/pam.d/sudo`:
+
+```text
+#%PAM-1.0
+auth      sufficient pam_fprintd.so
+auth      include    system-auth
+account   include    system-auth
+session   include    system-auth
+```
+
+You can apply the same `auth sufficient pam_fprintd.so` line to your screen locker / display manager / Polkit PAM files (for example `/etc/pam.d/polkit-1`, `/etc/pam.d/lightdm`, `/etc/pam.d/sddm`, `/etc/pam.d/xfce4-screensaver`, or `/etc/pam.d/kde`). GNOME (`gdm`) supports `fprintd` automatically through **Settings → Users → Fingerprint Login**.
+
+#### Verify `sudo` Integration
+Open a **new** terminal window and run:
+
+```bash
+sudo -k && sudo true
+```
+
+You should be prompted to touch the fingerprint reader (and fall back to your password if it fails or times out).
+
+---
+
+### Uninstalling / Reverting to Stock `libfprint`
+
+- **Arch Linux:** `sudo pacman -S libfprint` (replaces `libfprint-eh575`)
+- **Fedora:** `sudo dnf swap libfprint-eh575 libfprint`
+- **Source install:** Run `sudo ninja -C build uninstall && sudo ldconfig` inside your `libfprint-eh0575` build directory, then reinstall your distro's `libfprint` package.
 
 ---
 
