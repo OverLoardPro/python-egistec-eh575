@@ -7,7 +7,7 @@ Thank you for your interest in contributing to the **EgisTec EH575 (`1c7a:0575`)
 ## 1. Clean-Room Development Policy (Required)
 
 - **Never** submit, paste, or reference code derived from decompiled vendor binaries, proprietary DLLs, or Ghidra/IDA dumps.
-- Driver changes in [`libfprint-eh575`](https://github.com/OverLoardPro/libfprint-eh575) must be derived solely from:
+- Driver changes in [`libfprint-eh575`](https://github.com/OverLoardPro/libfprint-eh0575) must be derived solely from:
   - [`docs/PROTOCOL.md`](docs/PROTOCOL.md)
   - The Python protocol prototype (`open-fprintd-eh575/egis_driver/egis_driver.py`)
   - Sanitized USB captures in `wireshark/sanitized/`

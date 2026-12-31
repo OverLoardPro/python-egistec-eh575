@@ -6,7 +6,7 @@
 
 [![Status](https://img.shields.io/badge/status-feature--complete-brightgreen?style=flat-square)](#roadmap-status)
 [![Hub CI](https://github.com/OverLoardPro/python-egistec-eh575/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/OverLoardPro/python-egistec-eh575/actions/workflows/ci.yml)
-[![Driver CI](https://github.com/OverLoardPro/libfprint-eh575/actions/workflows/ci.yml/badge.svg?branch=egis0575)](https://github.com/OverLoardPro/libfprint-eh575/actions/workflows/ci.yml)
+[![Driver CI](https://github.com/OverLoardPro/libfprint-eh0575/actions/workflows/ci.yml/badge.svg?branch=egis0575)](https://github.com/OverLoardPro/libfprint-eh0575/actions/workflows/ci.yml)
 [![USB ID](https://img.shields.io/badge/USB_ID-1c7a:0575-blue?style=flat-square)](docs/PROTOCOL.md)
 [![Release](https://img.shields.io/badge/release-v1.0.0_%2F_v1.94.100--eh575.1-informational?style=flat-square)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT_%2F_LGPL--2.1+-lightgrey?style=flat-square)](#license)
@@ -19,7 +19,7 @@
 
 This project provides **feature-complete** native Linux support for the **EgisTec EH575 (ET510)** small-area (`103×52`) capacitive USB fingerprint sensor (`1c7a:0575`).
 
-The native driver lives in **[`OverLoardPro/libfprint-eh575`](https://github.com/OverLoardPro/libfprint-eh575)** (rebased cleanly on upstream `libfprint` `v1.94.100`, branch `egis0575`). It is a drop-in, ABI-compatible (`libfprint-2.so.2`) replacement for `libfprint` that works directly with **stock `fprintd`**, **`pam_fprintd`**, `sudo`, desktop lock screens (GNOME, KDE, Xfce), and suspend/resume — without forking `fprintd`.
+The native driver lives in **[`OverLoardPro/libfprint-eh0575`](https://github.com/OverLoardPro/libfprint-eh0575)** (rebased cleanly on upstream `libfprint` `v1.94.100`, branch `egis0575`). It is a drop-in, ABI-compatible (`libfprint-2.so.2`) replacement for `libfprint` that works directly with **stock `fprintd`**, **`pam_fprintd`**, `sudo`, desktop lock screens (GNOME, KDE, Xfce), and suspend/resume — without forking `fprintd`.
 
 > **Migration Notice:** The legacy Python/`open-fprintd` daemon stack under `open-fprintd-eh575/` is **frozen at v0.2.8** and superseded by `libfprint-eh575`. Existing users should switch to `libfprint-eh575` + stock `fprintd` and re-enroll their fingers (see [Migrating from Legacy `open-fprintd-eh575`](#migrating-from-legacy-open-fprintd-eh575)).
 
@@ -74,8 +74,8 @@ sudo dnf install fprintd
 Requires standard `libfprint` build dependencies plus OpenCV (`opencv5` or `opencv4` via `pkg-config`):
 
 ```bash
-git clone -b egis0575 https://github.com/OverLoardPro/libfprint-eh575.git
-cd libfprint-eh575
+git clone -b egis0575 https://github.com/OverLoardPro/libfprint-eh0575.git
+cd libfprint-eh0575
 meson setup build -Ddrivers=default -Ddoc=false -Dgtk-examples=false -Dinstalled-tests=false
 meson compile -C build
 meson test -C build --suite unit-tests --print-errorlogs
@@ -137,7 +137,7 @@ This project is split cleanly into two repositories:
 | Repository | Purpose | License |
 |---|---|---|
 | **[`python-egistec-eh575`](https://github.com/OverLoardPro/python-egistec-eh575)** *(this repo)* | Clean-room USB protocol spec (`docs/PROTOCOL.md`), sanitized USB captures, packaging (`PKGBUILD` / `.SRCINFO` / `.spec`), private dataset & capture-sanitization tools, and the frozen legacy Python prototype (`v0.2.8`) | MIT |
-| **[`libfprint-eh575`](https://github.com/OverLoardPro/libfprint-eh575)** *(branch `egis0575`)* | Native `libfprint` fork on upstream `v1.94.100`, maintained as separate rebase-ready commits: SIGFM backend + tests, `egis0575` driver + hwdb, and `tests/egis0575/` `umockdev` capture test | LGPL-2.1-or-later |
+| **[`libfprint-eh0575`](https://github.com/OverLoardPro/libfprint-eh0575)** *(branch `egis0575`)* | Native `libfprint` fork on upstream `v1.94.100`, maintained as separate rebase-ready commits: SIGFM backend + tests, `egis0575` driver + hwdb, and `tests/egis0575/` `umockdev` capture test | LGPL-2.1-or-later |
 
 ```text
 python-egistec-eh575/
@@ -243,4 +243,4 @@ The legacy Python user-space daemon (`open-fprintd` + `egis-bridge`) remains in 
 ## License
 
 - **This hub repository (`python-egistec-eh575`):** [MIT License](LICENSE)
-- **Native driver fork (`libfprint-eh575`):** [LGPL-2.1-or-later](https://github.com/OverLoardPro/libfprint-eh575/blob/egis0575/COPYING)
+- **Native driver fork (`libfprint-eh0575`):** [LGPL-2.1-or-later](https://github.com/OverLoardPro/libfprint-eh0575/blob/egis0575/COPYING)

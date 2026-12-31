@@ -1,6 +1,7 @@
 %global upstream_ver 1.94.100
 %global fork_rel     1
 %global fork_tag     v%{upstream_ver}-eh575.%{fork_rel}
+%global repo_name    libfprint-eh0575
 
 Name:           libfprint-eh575
 Version:        %{upstream_ver}
@@ -8,7 +9,7 @@ Release:        %{fork_rel}%{?dist}
 Summary:        Toolkit for fingerprint scanners with EgisTec EH575 (1c7a:0575) and SIGFM support
 
 License:        LGPL-2.1-or-later
-URL:            https://github.com/OverLoardPro/libfprint-eh575
+URL:            https://github.com/OverLoardPro/libfprint-eh0575
 Source0:        %{url}/archive/refs/tags/%{fork_tag}.tar.gz#/%{name}-%{upstream_ver}-eh575.%{fork_rel}.tar.gz
 
 BuildRequires:  gcc
@@ -51,7 +52,7 @@ Development headers, pkg-config files, and GObject introspection metadata
 for %{name}.
 
 %prep
-%autosetup -n %{name}-%{upstream_ver}-eh575.%{fork_rel}
+%autosetup -n %{repo_name}-%{upstream_ver}-eh575.%{fork_rel}
 
 %build
 %meson \

@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [1.0.0] - 2026-12-31 — Feature-Complete Native `libfprint-eh575`
 
-Designates the native C `libfprint` driver (`egis0575`) and SIGFM matcher stack in [`libfprint-eh575`](https://github.com/OverLoardPro/libfprint-eh575) (`v1.94.100-eh575.1`) as **feature-complete**, replacing the legacy Python `open-fprintd-eh575` daemon stack.
+Designates the native C `libfprint` driver (`egis0575`) and SIGFM matcher stack in [`libfprint-eh575`](https://github.com/OverLoardPro/libfprint-eh0575) (`v1.94.100-eh575.1`) as **feature-complete**, replacing the legacy Python `open-fprintd-eh575` daemon stack.
 
 ### Added
 - **Native `libfprint-eh575` fork (`v1.94.100-eh575.1`):**
